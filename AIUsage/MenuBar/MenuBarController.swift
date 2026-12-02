@@ -481,7 +481,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             (
                 groups: store.menuBarProviderReadings(
                     for: preferences.menuBarProviderConfigurations,
-                    displayMode: preferences.usageDisplayMode
+                    displayMode: preferences.usageDisplayMode,
+                    orderMode: preferences.menuBarOrderMode
                 ),
                 trackedProviders: preferences.trackedProviderIDs,
                 refreshInterval: preferences.refreshInterval

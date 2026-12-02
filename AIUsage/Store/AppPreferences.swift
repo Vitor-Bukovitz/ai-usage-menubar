@@ -66,6 +66,12 @@ final class AppPreferences {
         }
     }
 
+    var menuBarOrderMode: MenuBarOrderMode {
+        didSet {
+            defaults.set(menuBarOrderMode.rawValue, forKey: Key.menuBarOrderMode)
+        }
+    }
+
     var refreshInterval: RefreshIntervalOption {
         didSet {
             defaults.set(refreshInterval.rawValue, forKey: Key.refreshInterval)
@@ -204,6 +210,11 @@ final class AppPreferences {
         usageDisplayMode = Self.value(
             UsageDisplayMode.self,
             forKey: Key.usageDisplayMode,
+            in: defaults
+        ) ?? .defaultSelection
+        menuBarOrderMode = Self.value(
+            MenuBarOrderMode.self,
+            forKey: Key.menuBarOrderMode,
             in: defaults
         ) ?? .defaultSelection
         refreshInterval = Self.value(
@@ -551,6 +562,7 @@ final class AppPreferences {
         static let menuBarSelection = "menuBarSelection"
         static let menuBarWindow = "menuBarWindow"
         static let usageDisplayMode = "usageDisplayMode"
+        static let menuBarOrderMode = "menuBarOrderMode.v1"
         static let refreshInterval = "refreshInterval"
     }
 }

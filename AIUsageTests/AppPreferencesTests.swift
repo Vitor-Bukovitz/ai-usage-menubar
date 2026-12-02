@@ -33,6 +33,7 @@ final class AppPreferencesTests: XCTestCase {
         XCTAssertFalse(preferences.hasConfiguredMenuBar)
         XCTAssertFalse(preferences.hasCompletedInitialSetup)
         XCTAssertEqual(preferences.usageDisplayMode, .remaining)
+        XCTAssertEqual(preferences.menuBarOrderMode, .recommended)
         XCTAssertEqual(preferences.refreshInterval, .fiveMinutes)
     }
 
@@ -123,6 +124,7 @@ final class AppPreferencesTests: XCTestCase {
             availableItems: claudeItems
         )
         preferences.usageDisplayMode = .used
+        preferences.menuBarOrderMode = .manual
         preferences.refreshInterval = .thirtyMinutes
         preferences.markInitialSetupCompleted()
 
@@ -134,6 +136,7 @@ final class AppPreferencesTests: XCTestCase {
             [.weekly]
         )
         XCTAssertEqual(restored.usageDisplayMode, .used)
+        XCTAssertEqual(restored.menuBarOrderMode, .manual)
         XCTAssertEqual(restored.refreshInterval, .thirtyMinutes)
         XCTAssertTrue(restored.hasCompletedInitialSetup)
     }
@@ -584,6 +587,7 @@ final class AppPreferencesTests: XCTestCase {
         )
 
         XCTAssertEqual(preferences.usageDisplayMode, .remaining)
+        XCTAssertEqual(preferences.menuBarOrderMode, .recommended)
         XCTAssertEqual(preferences.refreshInterval, .fiveMinutes)
         XCTAssertEqual(
             preferences.selectedMenuBarMetrics(for: .claude),

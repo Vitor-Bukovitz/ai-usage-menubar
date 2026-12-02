@@ -51,11 +51,35 @@ struct SettingsView: View {
 
     private var providersSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(
-                title: "Providers",
-                systemImage: "switch.2",
-                detail: "Choose what to track and what appears in the menu bar."
-            )
+            HStack(alignment: .center, spacing: 8) {
+                Label("Providers", systemImage: "switch.2")
+                    .font(.headline)
+
+                Spacer()
+
+                HStack(spacing: 6) {
+                    Text("Menu bar order")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Picker(
+                        "Menu bar order",
+                        selection: $preferences.menuBarOrderMode
+                    ) {
+                        ForEach(MenuBarOrderMode.allCases) { mode in
+                            Text(mode.title)
+                                .tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 176)
+                    .help(
+                        "Recommended orders menu bar providers by remaining weekly quota relative to reset time. Manual uses your drag order."
+                    )
+                }
+            }
 
             providerRows
                 .padding(.horizontal, 12)
@@ -245,21 +269,6 @@ struct SettingsView: View {
         }
         .controlSize(.small)
         .padding(.top, 2)
-    }
-
-    private func sectionHeader(
-        title: String,
-        systemImage: String,
-        detail: String
-    ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Label(title, systemImage: systemImage)
-                .font(.headline)
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
     }
 }
 

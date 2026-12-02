@@ -587,6 +587,129 @@ struct ProviderSnapshot: Equatable, Sendable {
             selection == .session ? .weekly : .session
         return primaryWindow(for: fallback)
     }
+
+    /// The primary quota window used to decide which provider to use first
+    /// in the menu bar. Prefers weekly windows, falling back to the
+    /// provider's default metric or the first window with a reset date.
+    var recommendationWindow: QuotaWindow? {
+        let weeklyKinds: [QuotaKind] = [
+            .weekly,
+            .claudePoolWeekly,
+            .argonWeekly,
+            .sparkWeekly
+        ]
+        for kind in weeklyKinds {
+            if let match = windows.first(where: { $0.kind == kind }) {
+                return match
+            }
+        }
+        if let defaultWindow = window(for: provider.defaultMenuBarMetric) {
+            return defaultWindow
+        }
+        return windows.first(where: { $0.resetsAt != nil }) ?? windows.first
+    }
+
+    /// Ranking priority for ordering providers in the menu bar by which AI
+    /// to use next. Higher priority appears further left.
+    func menuBarRecommendationPriority(
+        at now: Date
+    ) -> MenuBarRecommendationPriority {
+        guard let window = recommendationWindow else {
+            return .unavailable
+        }
+
+        let remainingPercent = max(0, min(100, 100 - window.usedPercent))
+        let sessionExhausted: Bool
+        let sessionResetAt: Date?
+        if let session = sessionWindow, session.usedPercent >= 100 {
+            if let reset = session.resetsAt {
+                sessionExhausted = reset > now
+                sessionResetAt = reset
+            } else {
+                sessionExhausted = true
+                sessionResetAt = nil
+            }
+        } else {
+            sessionExhausted = false
+            sessionResetAt = nil
+        }
+
+        guard remainingPercent > 0 else {
+            let secondsUntilReset = window.resetsAt
+                .map { max($0.timeIntervalSince(now), 0) }
+                ?? .greatestFiniteMagnitude
+            return .exhausted(secondsUntilReset: secondsUntilReset)
+        }
+
+        if sessionExhausted {
+            let secondsUntilSessionReset = sessionResetAt
+                .map { max($0.timeIntervalSince(now), 0) }
+                ?? .greatestFiniteMagnitude
+            return .sessionExhausted(
+                secondsUntilReset: secondsUntilSessionReset,
+                remainingPercent: remainingPercent
+            )
+        }
+
+        if let reset = window.resetsAt, reset > now {
+            // Clamp to at least 1 hour so a tiny remaining sliver right before
+            // reset doesn't jump ahead of a provider with substantial quota.
+            let hoursUntilReset = max(reset.timeIntervalSince(now) / 3_600, 1)
+            return .usableWithReset(
+                percentPerHour: remainingPercent / hoursUntilReset,
+                remainingPercent: remainingPercent
+            )
+        }
+
+        return .usableWithoutReset(remainingPercent: remainingPercent)
+    }
+}
+
+enum MenuBarRecommendationPriority: Comparable, Sendable {
+    case unavailable
+    case exhausted(secondsUntilReset: TimeInterval)
+    case sessionExhausted(secondsUntilReset: TimeInterval, remainingPercent: Double)
+    case usableWithoutReset(remainingPercent: Double)
+    case usableWithReset(percentPerHour: Double, remainingPercent: Double)
+
+    private var tier: Int {
+        switch self {
+        case .unavailable: 0
+        case .exhausted: 1
+        case .sessionExhausted: 2
+        case .usableWithoutReset: 3
+        case .usableWithReset: 4
+        }
+    }
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        if lhs.tier != rhs.tier {
+            return lhs.tier < rhs.tier
+        }
+        switch (lhs, rhs) {
+        case let (.usableWithReset(lRate, lRem), .usableWithReset(rRate, rRem)):
+            if abs(lRate - rRate) > 1e-9 {
+                return lRate < rRate
+            }
+            return lRem < rRem
+        case let (.usableWithoutReset(lRem), .usableWithoutReset(rRem)):
+            return lRem < rRem
+        case let (
+            .sessionExhausted(lSeconds, lRem),
+            .sessionExhausted(rSeconds, rRem)
+        ):
+            if abs(lSeconds - rSeconds) > 1e-6 {
+                // Sooner reset is higher priority.
+                return lSeconds > rSeconds
+            }
+            return lRem < rRem
+        case let (.exhausted(lSeconds), .exhausted(rSeconds)):
+            // Sooner reset is higher priority.
+            return lSeconds > rSeconds
+        default:
+            return false
+        }
+    }
 }
 
 enum ProviderFailureKind: String, Sendable {
@@ -670,6 +793,22 @@ enum MenuBarWindow: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .session: "Session"
         case .weekly: "Weekly"
+        }
+    }
+}
+
+enum MenuBarOrderMode: String, CaseIterable, Identifiable, Sendable {
+    case recommended
+    case manual
+
+    static let defaultSelection: Self = .recommended
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .recommended: "Recommended"
+        case .manual: "Manual"
         }
     }
 }

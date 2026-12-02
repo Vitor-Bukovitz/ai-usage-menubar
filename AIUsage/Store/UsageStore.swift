@@ -255,9 +255,31 @@ final class UsageStore {
 
     func menuBarProviderReadings(
         for configurations: [MenuBarProviderConfiguration],
-        displayMode: UsageDisplayMode = .used
+        displayMode: UsageDisplayMode = .used,
+        orderMode: MenuBarOrderMode = .manual,
+        now: Date = Date()
     ) -> [MenuBarProviderReadings] {
-        configurations.compactMap { configuration in
+        let orderedConfigurations: [MenuBarProviderConfiguration]
+        switch orderMode {
+        case .manual:
+            orderedConfigurations = configurations
+        case .recommended:
+            orderedConfigurations = configurations
+                .enumerated()
+                .sorted { lhs, rhs in
+                    let lhsPriority = states[lhs.element.provider]?.snapshot?
+                        .menuBarRecommendationPriority(at: now) ?? .unavailable
+                    let rhsPriority = states[rhs.element.provider]?.snapshot?
+                        .menuBarRecommendationPriority(at: now) ?? .unavailable
+                    if lhsPriority != rhsPriority {
+                        return lhsPriority > rhsPriority
+                    }
+                    return lhs.offset < rhs.offset
+                }
+                .map(\.element)
+        }
+
+        return orderedConfigurations.compactMap { configuration in
             guard trackedProviderIDs.contains(configuration.provider),
                   let state = states[configuration.provider],
                   state.isToolInstalled != false else {
