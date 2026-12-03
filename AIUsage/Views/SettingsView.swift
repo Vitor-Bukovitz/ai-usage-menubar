@@ -76,7 +76,7 @@ struct SettingsView: View {
                     .controlSize(.small)
                     .frame(width: 176)
                     .help(
-                        "Recommended orders menu bar providers by remaining weekly quota relative to reset time. Manual uses your drag order."
+                        "Recommended orders menu bar providers by remaining plan value relative to reset time. Manual uses your drag order."
                     )
                 }
             }

@@ -609,6 +609,137 @@ struct ProviderSnapshot: Equatable, Sendable {
         return windows.first(where: { $0.resetsAt != nil }) ?? windows.first
     }
 
+    /// Estimated monthly subscription price in USD inferred from `provider`
+    /// and `planName`, used to weight remaining quota value when ordering the
+    /// menu bar. Defaults to $20 when the plan is unknown.
+    var estimatedMonthlyPlanUSD: Double {
+        let normalized = planName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+
+        guard !normalized.isEmpty else { return 20 }
+
+        switch provider {
+        case .claude:
+            if normalized.contains("ultra") || normalized.contains("20x") {
+                return 200
+            }
+            if normalized.contains("max") || normalized.contains("5x") {
+                return 100
+            }
+            if normalized.contains("team") || normalized.contains("enterprise") {
+                return 30
+            }
+            if normalized.contains("pro") { return 20 }
+            if normalized.contains("free") { return 5 }
+        case .codex:
+            if normalized.contains("500") || normalized.contains("promax") {
+                return 500
+            }
+            if normalized.contains("200") || normalized == "pro" {
+                return 200
+            }
+            if normalized.contains("100") ||
+                normalized.contains("business premium") ||
+                normalized.contains("prolite") {
+                return 100
+            }
+            if normalized.contains("team") ||
+                normalized.contains("business") ||
+                normalized.contains("enterprise") {
+                return 30
+            }
+            if normalized.contains("plus") { return 20 }
+            if normalized.contains("go") { return 8 }
+            if normalized.contains("free") { return 5 }
+        case .cursor:
+            if normalized.contains("ultra") { return 200 }
+            if normalized.contains("pro+") || normalized.contains("pro plus") {
+                return 60
+            }
+            if normalized.contains("team") || normalized.contains("business") {
+                return 40
+            }
+            if normalized.contains("pro") { return 20 }
+            if normalized.contains("free") || normalized.contains("hobby") {
+                return 5
+            }
+        case .antigravity:
+            if normalized.contains("ultra lite") { return 100 }
+            if normalized.contains("ultra") { return 250 }
+            if normalized.contains("pro") { return 20 }
+            if normalized.contains("free") { return 5 }
+        case .copilot:
+            if normalized.contains("pro+") ||
+                normalized.contains("pro plus") ||
+                normalized.contains("enterprise") {
+                return 39
+            }
+            if normalized.contains("business") { return 19 }
+            if normalized.contains("pro") || normalized.contains("individual") {
+                return 10
+            }
+            if normalized.contains("free") { return 5 }
+        case .grok:
+            if normalized.contains("heavy") { return 300 }
+            if normalized.contains("super") || normalized.contains("pro") {
+                return 30
+            }
+            if normalized.contains("free") { return 5 }
+        case .devin:
+            if normalized.contains("team") || normalized.contains("enterprise") {
+                return 500
+            }
+            if normalized.contains("core") || normalized.contains("pro") {
+                return 20
+            }
+        case .kiro:
+            if normalized.contains("power") { return 200 }
+            if normalized.contains("pro+") || normalized.contains("pro plus") {
+                return 40
+            }
+            if normalized.contains("pro") { return 20 }
+            if normalized.contains("free") { return 5 }
+        case .zai, .commandCode, .tokenHarbor:
+            break
+        }
+
+        if normalized.contains("ultra") { return 200 }
+        if normalized.contains("max") || normalized.contains("power") {
+            return 100
+        }
+        if normalized.contains("pro+") || normalized.contains("pro plus") {
+            return 60
+        }
+        if normalized.contains("team") || normalized.contains("business") {
+            return 30
+        }
+        if normalized.contains("free") || normalized.contains("hobby") {
+            return 5
+        }
+        return 20
+    }
+
+    private func windowFractionOfMonth(for window: QuotaWindow) -> Double {
+        let monthSeconds: TimeInterval = 30 * 86_400
+        if let start = window.startsAt, let reset = window.resetsAt,
+           reset > start {
+            let fraction = reset.timeIntervalSince(start) / monthSeconds
+            return min(max(fraction, 1 / 30), 1)
+        }
+        switch window.kind {
+        case .weekly, .claudePoolWeekly, .argonWeekly, .sparkWeekly:
+            return 7 / 30
+        case .daily:
+            return 1 / 30
+        case .totalUsage, .autoUsage, .apiUsage, .credits, .chat, .completions:
+            return 1
+        case .session, .sparkSession, .claudePool, .sonnet, .fable,
+             .webSearches, .freeTrial:
+            return 7 / 30
+        }
+    }
+
     /// Ranking priority for ordering providers in the menu bar by which AI
     /// to use next. Higher priority appears further left.
     func menuBarRecommendationPriority(
@@ -619,6 +750,9 @@ struct ProviderSnapshot: Equatable, Sendable {
         }
 
         let remainingPercent = max(0, min(100, 100 - window.usedPercent))
+        let windowValueUSD =
+            estimatedMonthlyPlanUSD * windowFractionOfMonth(for: window)
+        let remainingValueUSD = (remainingPercent / 100) * windowValueUSD
         let sessionExhausted: Bool
         let sessionResetAt: Date?
         if let session = sessionWindow, session.usedPercent >= 100 {
@@ -647,7 +781,7 @@ struct ProviderSnapshot: Equatable, Sendable {
                 ?? .greatestFiniteMagnitude
             return .sessionExhausted(
                 secondsUntilReset: secondsUntilSessionReset,
-                remainingPercent: remainingPercent
+                remainingValueUSD: remainingValueUSD
             )
         }
 
@@ -656,21 +790,24 @@ struct ProviderSnapshot: Equatable, Sendable {
             // reset doesn't jump ahead of a provider with substantial quota.
             let hoursUntilReset = max(reset.timeIntervalSince(now) / 3_600, 1)
             return .usableWithReset(
-                percentPerHour: remainingPercent / hoursUntilReset,
-                remainingPercent: remainingPercent
+                valuePerHourUSD: remainingValueUSD / hoursUntilReset,
+                remainingValueUSD: remainingValueUSD
             )
         }
 
-        return .usableWithoutReset(remainingPercent: remainingPercent)
+        return .usableWithoutReset(remainingValueUSD: remainingValueUSD)
     }
 }
 
 enum MenuBarRecommendationPriority: Comparable, Sendable {
     case unavailable
     case exhausted(secondsUntilReset: TimeInterval)
-    case sessionExhausted(secondsUntilReset: TimeInterval, remainingPercent: Double)
-    case usableWithoutReset(remainingPercent: Double)
-    case usableWithReset(percentPerHour: Double, remainingPercent: Double)
+    case sessionExhausted(
+        secondsUntilReset: TimeInterval,
+        remainingValueUSD: Double
+    )
+    case usableWithoutReset(remainingValueUSD: Double)
+    case usableWithReset(valuePerHourUSD: Double, remainingValueUSD: Double)
 
     private var tier: Int {
         switch self {
@@ -687,22 +824,22 @@ enum MenuBarRecommendationPriority: Comparable, Sendable {
             return lhs.tier < rhs.tier
         }
         switch (lhs, rhs) {
-        case let (.usableWithReset(lRate, lRem), .usableWithReset(rRate, rRem)):
+        case let (.usableWithReset(lRate, lVal), .usableWithReset(rRate, rVal)):
             if abs(lRate - rRate) > 1e-9 {
                 return lRate < rRate
             }
-            return lRem < rRem
-        case let (.usableWithoutReset(lRem), .usableWithoutReset(rRem)):
-            return lRem < rRem
+            return lVal < rVal
+        case let (.usableWithoutReset(lVal), .usableWithoutReset(rVal)):
+            return lVal < rVal
         case let (
-            .sessionExhausted(lSeconds, lRem),
-            .sessionExhausted(rSeconds, rRem)
+            .sessionExhausted(lSeconds, lVal),
+            .sessionExhausted(rSeconds, rVal)
         ):
             if abs(lSeconds - rSeconds) > 1e-6 {
                 // Sooner reset is higher priority.
                 return lSeconds > rSeconds
             }
-            return lRem < rRem
+            return lVal < rVal
         case let (.exhausted(lSeconds), .exhausted(rSeconds)):
             // Sooner reset is higher priority.
             return lSeconds > rSeconds

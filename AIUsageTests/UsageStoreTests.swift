@@ -564,16 +564,17 @@ final class UsageStoreTests: XCTestCase {
 
     func testRecommendedOrderPrioritizesHigherRemainingWeeklyQuotaPerHour() async {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
-        // Codex: 50% left, resets in 120h -> 0.417 %/hr
-        // Claude: 30% left, resets in 12h -> 2.5 %/hr (should be first!)
-        // Cursor: 80% left, resets in 72h -> 1.111 %/hr (should be second!)
+        // Equal $20 plans, all weekly:
+        // Codex: 50% left, resets in 120h -> lowest $/hr
+        // Claude: 30% left, resets in 12h -> highest $/hr (first!)
+        // Grok: 80% left, resets in 72h -> middle $/hr (second!)
         let store = UsageStore(
             providers: [
                 SequencedProvider(
                     id: .codex,
                     results: [.success(ProviderSnapshot(
                         provider: .codex,
-                        planName: nil,
+                        planName: "Plus",
                         windows: [
                             QuotaWindow(
                                 kind: .weekly,
@@ -588,7 +589,7 @@ final class UsageStoreTests: XCTestCase {
                     id: .claude,
                     results: [.success(ProviderSnapshot(
                         provider: .claude,
-                        planName: nil,
+                        planName: "Pro",
                         windows: [
                             QuotaWindow(
                                 kind: .weekly,
@@ -600,13 +601,13 @@ final class UsageStoreTests: XCTestCase {
                     ))]
                 ),
                 SequencedProvider(
-                    id: .cursor,
+                    id: .grok,
                     results: [.success(ProviderSnapshot(
-                        provider: .cursor,
+                        provider: .grok,
                         planName: nil,
                         windows: [
                             QuotaWindow(
-                                kind: .totalUsage,
+                                kind: .weekly,
                                 usedPercent: 20,
                                 resetsAt: now.addingTimeInterval(72 * 3_600)
                             )
@@ -622,7 +623,7 @@ final class UsageStoreTests: XCTestCase {
         let configs = [
             MenuBarProviderConfiguration(provider: .codex, metrics: [.weekly]),
             MenuBarProviderConfiguration(provider: .claude, metrics: [.weekly]),
-            MenuBarProviderConfiguration(provider: .cursor, metrics: [.totalUsage])
+            MenuBarProviderConfiguration(provider: .grok, metrics: [.weekly])
         ]
 
         let recommended = store.menuBarProviderReadings(
@@ -631,7 +632,7 @@ final class UsageStoreTests: XCTestCase {
             orderMode: .recommended,
             now: now
         )
-        XCTAssertEqual(recommended.map(\.provider), [.claude, .cursor, .codex])
+        XCTAssertEqual(recommended.map(\.provider), [.claude, .grok, .codex])
 
         let manual = store.menuBarProviderReadings(
             for: configs,
@@ -639,7 +640,64 @@ final class UsageStoreTests: XCTestCase {
             orderMode: .manual,
             now: now
         )
-        XCTAssertEqual(manual.map(\.provider), [.codex, .claude, .cursor])
+        XCTAssertEqual(manual.map(\.provider), [.codex, .claude, .grok])
+    }
+
+    func testRecommendedOrderWeightsByDetectedPlanTier() async {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        // Claude Pro ($20/mo): 50% left, resets in 24h -> $0.097/hr
+        // Codex Pro 200 ($200/mo): 50% left, resets in 120h -> $0.194/hr
+        // Even though Claude resets 5x sooner, Codex's 10x larger plan has 2x
+        // more value per hour at risk, so Codex should come first.
+        let store = UsageStore(
+            providers: [
+                SequencedProvider(
+                    id: .claude,
+                    results: [.success(ProviderSnapshot(
+                        provider: .claude,
+                        planName: "Pro",
+                        windows: [
+                            QuotaWindow(
+                                kind: .weekly,
+                                usedPercent: 50,
+                                resetsAt: now.addingTimeInterval(24 * 3_600)
+                            )
+                        ],
+                        fetchedAt: now
+                    ))]
+                ),
+                SequencedProvider(
+                    id: .codex,
+                    results: [.success(ProviderSnapshot(
+                        provider: .codex,
+                        planName: "Pro 200",
+                        windows: [
+                            QuotaWindow(
+                                kind: .weekly,
+                                usedPercent: 50,
+                                resetsAt: now.addingTimeInterval(120 * 3_600)
+                            )
+                        ],
+                        fetchedAt: now
+                    ))]
+                )
+            ],
+            availabilityChecker: FixedProviderAvailabilityChecker()
+        )
+        await store.refresh()
+
+        let configs = [
+            MenuBarProviderConfiguration(provider: .claude, metrics: [.weekly]),
+            MenuBarProviderConfiguration(provider: .codex, metrics: [.weekly])
+        ]
+
+        let recommended = store.menuBarProviderReadings(
+            for: configs,
+            displayMode: .remaining,
+            orderMode: .recommended,
+            now: now
+        )
+        XCTAssertEqual(recommended.map(\.provider), [.codex, .claude])
     }
 
     func testRecommendedOrderDemotesSessionExhaustedAndWeeklyExhaustedProviders() async {
