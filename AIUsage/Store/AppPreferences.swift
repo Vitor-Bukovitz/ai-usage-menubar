@@ -78,6 +78,14 @@ final class AppPreferences {
         }
     }
 
+    /// Writes the latest reading to a file other apps can read. Off until
+    /// the person turns it on: by default nothing leaves memory.
+    var isUsageSharingEnabled: Bool {
+        didSet {
+            defaults.set(isUsageSharingEnabled, forKey: Key.usageSharing)
+        }
+    }
+
     @ObservationIgnored
     private let defaults: UserDefaults
     @ObservationIgnored
@@ -222,6 +230,7 @@ final class AppPreferences {
             forKey: Key.refreshInterval,
             in: defaults
         ) ?? .fiveMinutes
+        isUsageSharingEnabled = defaults.bool(forKey: Key.usageSharing)
 
         if hasLegacyInstallation &&
             defaults.object(forKey: Key.hasCompletedInitialSetup) == nil {
@@ -254,11 +263,21 @@ final class AppPreferences {
     }
 
     /// Moves `provider` up (negative) or down (positive) by `offset` places,
-    /// stopping at either end of the list.
-    func moveProvider(_ provider: ProviderID, by offset: Int) {
-        guard let index = providerOrder.firstIndex(of: provider) else { return }
-        let destination = min(max(index + offset, 0), providerOrder.count - 1)
-        moveProvider(provider, to: providerOrder[destination])
+    /// stopping at either end of the list. When `visible` is given, steps
+    /// across only those providers in their current order so hidden entries in
+    /// between don't absorb the move.
+    func moveProvider(
+        _ provider: ProviderID,
+        by offset: Int,
+        within visible: [ProviderID]? = nil
+    ) {
+        let list = visible.map { subset in
+            let included = Set(subset)
+            return providerOrder.filter { included.contains($0) }
+        } ?? providerOrder
+        guard let index = list.firstIndex(of: provider) else { return }
+        let destination = min(max(index + offset, 0), list.count - 1)
+        moveProvider(provider, to: list[destination])
     }
 
     /// Drops duplicates, then appends providers the stored order does not
@@ -564,5 +583,6 @@ final class AppPreferences {
         static let usageDisplayMode = "usageDisplayMode"
         static let menuBarOrderMode = "menuBarOrderMode.v1"
         static let refreshInterval = "refreshInterval"
+        static let usageSharing = "usageSharing.v1"
     }
 }

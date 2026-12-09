@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Bindable var preferences: AppPreferences
     @Bindable var launchAtLogin: LaunchAtLoginController
     @Bindable var updateController: UpdateController
+    var sharing: UsageSharingController?
     var showDashboard: @MainActor () -> Void = {}
 
     @State private var rowFrames: [ProviderID: CGRect] = [:]
@@ -81,25 +82,52 @@ struct SettingsView: View {
                 }
             }
 
-            providerRows
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .glassEffect(.regular, in: .rect(cornerRadius: 14))
+            VStack(spacing: 0) {
+                ProviderSettingsHeader()
+
+                Divider()
+
+                providerRows
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .glassEffect(.regular, in: .rect(cornerRadius: 14))
         }
     }
 
+    /// Tools that aren't installed are left out, which keeps the panel short.
+    /// With nearly every tool installed the list scrolls instead of pushing
+    /// the panel past the bottom of a 1440x900 display.
+    @ViewBuilder
     private var providerRows: some View {
-        providerRowsContent(preferences.providerOrder.map(\.descriptor))
+        let descriptors = preferences.providerOrder
+            .filter { store.states[$0]?.isToolInstalled != false }
+            .map(\.descriptor)
+
+        if descriptors.isEmpty {
+            Text("None of the supported tools are installed on this Mac.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+        } else {
+            ScrollView {
+                providerRowsContent(descriptors)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            // Shrinks to the rows when they fit, and scrolls past the cap.
+            .frame(maxHeight: Self.providerRowsMaxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
+
+    static let providerRowsMaxHeight: CGFloat = 440
 
     private func providerRowsContent(
         _ descriptors: [ProviderDescriptor]
     ) -> some View {
-        VStack(spacing: 0) {
-            ProviderSettingsHeader()
-
-            Divider()
-
+        let listedIDs = descriptors.map(\.id)
+        return VStack(spacing: 0) {
             ForEach(descriptors) { descriptor in
                 let availableItems = store.availableMenuBarItems(
                     for: descriptor.id
@@ -109,7 +137,6 @@ struct SettingsView: View {
                     state: store.states[descriptor.id],
                     isTracking: preferences.isTracking(descriptor.id),
                     isVisible:
-                        store.states[descriptor.id]?.isToolInstalled != false &&
                         preferences.isProviderShownInMenuBar(descriptor.id),
                     selectedMetrics: Set(
                         preferences.selectedMenuBarMetrics(
@@ -142,11 +169,17 @@ struct SettingsView: View {
                     },
                     isDragging: draggingProvider == descriptor.id,
                     reportFrame: { rowFrames[descriptor.id] = $0 },
-                    dragChanged: { handleDrag(of: descriptor.id, at: $0) },
+                    dragChanged: {
+                        handleDrag(of: descriptor.id, at: $0, order: listedIDs)
+                    },
                     dragEnded: { draggingProvider = nil },
                     move: { offset in
                         withAnimation(.snappy(duration: 0.2)) {
-                            preferences.moveProvider(descriptor.id, by: offset)
+                            preferences.moveProvider(
+                                descriptor.id,
+                                by: offset,
+                                within: listedIDs
+                            )
                         }
                     },
                     rowsSpace: Self.rowsSpace
@@ -164,12 +197,16 @@ struct SettingsView: View {
 
     /// Live reorder: the dragged provider takes the place of the row the
     /// pointer has moved past.
-    private func handleDrag(of provider: ProviderID, at point: CGPoint) {
+    private func handleDrag(
+        of provider: ProviderID,
+        at point: CGPoint,
+        order: [ProviderID]
+    ) {
         draggingProvider = provider
         guard let target = ProviderRowDrag.target(
             of: provider,
             at: point.y,
-            order: preferences.providerOrder,
+            order: order,
             frames: rowFrames
         ) else { return }
         withAnimation(.snappy(duration: 0.2)) {
@@ -187,33 +224,39 @@ struct SettingsView: View {
                 horizontalSpacing: 18,
                 verticalSpacing: 11
             ) {
+                // Numbers and Refresh share a row so the panel still opens in
+                // full below the menu bar of a 1440x900 display.
                 GridRow {
                     Text("Numbers")
                         .foregroundStyle(.secondary)
 
-                    Picker("Numbers", selection: $preferences.usageDisplayMode) {
-                        ForEach(UsageDisplayMode.allCases) { mode in
-                            Text(mode.title)
-                                .tag(mode)
+                    HStack(spacing: 10) {
+                        Picker("Numbers", selection: $preferences.usageDisplayMode) {
+                            ForEach(UsageDisplayMode.allCases) { mode in
+                                Text(mode.title)
+                                    .tag(mode)
+                            }
                         }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 130)
-                }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 130)
 
-                GridRow {
-                    Text("Refresh")
-                        .foregroundStyle(.secondary)
+                        // Grid measures cells against a narrower width than
+                        // they get, which would squeeze this label away.
+                        Text("Refresh")
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                            .padding(.leading, 18)
 
-                    Picker("Refresh", selection: $preferences.refreshInterval) {
-                        ForEach(RefreshIntervalOption.allCases) { option in
-                            Text(option.title)
-                                .tag(option)
+                        Picker("Refresh", selection: $preferences.refreshInterval) {
+                            ForEach(RefreshIntervalOption.allCases) { option in
+                                Text(option.title)
+                                    .tag(option)
+                            }
                         }
+                        .labelsHidden()
+                        .frame(width: 180, alignment: .leading)
                     }
-                    .labelsHidden()
-                    .frame(width: 180, alignment: .leading)
                 }
 
                 GridRow(alignment: .top) {
@@ -242,8 +285,63 @@ struct SettingsView: View {
                         }
                     }
                 }
+
+                GridRow {
+                    Text("Sharing")
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 10) {
+                        Toggle(
+                            "Share with other apps",
+                            isOn: $preferences.isUsageSharingEnabled
+                        )
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .fixedSize()
+                        .help("Saves your limits to a file that terminals and widgets can read. It never holds a sign-in token.")
+
+                        sharingDetail
+                    }
+                }
             }
             .padding(.leading, 12)
+        }
+    }
+
+    /// Stays on the toggle's line: the panel has no height to spare.
+    @ViewBuilder
+    private var sharingDetail: some View {
+        if let failure = sharing?.failure {
+            Label(failure.summary, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .lineLimit(1)
+                .help(failure.reason)
+        } else {
+            HStack(spacing: 10) {
+                if preferences.isUsageSharingEnabled, let sharing {
+                    Button("Show File") {
+                        Self.reveal(sharing.fileURL)
+                    }
+                    .buttonStyle(.link)
+                    .help(sharing.fileURL.path)
+                }
+
+                Link("Learn More", destination: AppLinks.sharingGuide)
+            }
+            .font(.caption)
+            .fixedSize()
+        }
+    }
+
+    private static func reveal(_ url: URL) {
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            let folder = url.deletingLastPathComponent()
+            if FileManager.default.fileExists(atPath: folder.path) {
+                NSWorkspace.shared.open(folder)
+            }
         }
     }
 
@@ -438,14 +536,10 @@ private struct ProviderSettingsRow: View {
     }
 
     private var canEnableMenuBar: Bool {
-        state?.isToolInstalled != false &&
-            (!selectedMetrics.isEmpty || !availableItems.isEmpty)
+        !selectedMetrics.isEmpty || !availableItems.isEmpty
     }
 
     private var emptyMetricsMessage: String {
-        if state?.isToolInstalled == false {
-            return "Not installed"
-        }
         if state?.isRefreshing == true {
             return "Loading available metrics…"
         }
@@ -579,13 +673,6 @@ private struct ProviderStatusPresentation {
         guard let state else {
             text = "Checking…"
             systemImage = "clock"
-            color = .secondary
-            return
-        }
-
-        if state.isToolInstalled == false {
-            text = "Not installed"
-            systemImage = "minus.circle"
             color = .secondary
             return
         }
