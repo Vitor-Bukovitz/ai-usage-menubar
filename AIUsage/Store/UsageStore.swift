@@ -55,6 +55,10 @@ final class UsageStore {
     init(
         providers: [any UsageProvider] = [
             ClaudeProvider(),
+            ClaudeProvider(
+                id: .claudeWork,
+                authStore: ClaudeAuthStore(configDirectory: "~/.claude-work")
+            ),
             CodexProvider(),
             CursorProvider(),
             AntigravityProvider(),

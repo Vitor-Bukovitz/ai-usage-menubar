@@ -150,7 +150,17 @@ struct MenuBarProviderLabelView: View {
         let presentation = MenuBarProviderPresentation(group: group)
 
         HStack(spacing: 4) {
-            ProviderIcon(provider: group.provider, size: 15)
+            HStack(spacing: 1) {
+                ProviderIcon(provider: group.provider, size: 15)
+                if let badge = group.provider.menuBarBadge {
+                    Text(badge)
+                        .font(.system(
+                            size: microFontSize,
+                            weight: .semibold
+                        ))
+                        .baselineOffset(2)
+                }
+            }
 
             HStack(spacing: 0) {
                 ForEach(

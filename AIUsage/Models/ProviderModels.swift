@@ -2,6 +2,7 @@ import Foundation
 
 enum ProviderID: String, CaseIterable, Codable, Identifiable, Sendable {
     case claude
+    case claudeWork
     case codex
     case cursor
     case antigravity
@@ -18,6 +19,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable, Sendable {
     var displayName: String {
         switch self {
         case .claude: "Claude Code"
+        case .claudeWork: "Claude Work"
         case .codex: "Codex"
         case .cursor: "Cursor"
         case .antigravity: "Antigravity"
@@ -33,7 +35,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var iconAssetName: String {
         switch self {
-        case .claude: "ProviderClaude"
+        case .claude, .claudeWork: "ProviderClaude"
         case .codex: "ProviderCodex"
         case .cursor: "ProviderCursor"
         case .antigravity: "ProviderAntigravity"
@@ -68,6 +70,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable, Sendable {
     private var executableNames: [String] {
         switch self {
         case .claude: ["claude"]
+        case .claudeWork: []
         case .codex: ["codex"]
         case .cursor: ["cursor"]
         case .antigravity: ["antigravity", "agy"]
@@ -88,6 +91,8 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .claude:
             ["~/.claude", "~/.config/claude"]
+        case .claudeWork:
+            ["~/.claude-work"]
         case .codex:
             ["~/.codex", "~/.config/codex"]
         case .cursor:
@@ -138,8 +143,16 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self {
         case .cursor: .totalUsage
         case .copilot, .kiro: .credits
-        case .claude, .codex, .antigravity, .devin, .grok, .zai, .commandCode,
-             .tokenHarbor: .weekly
+        case .claude, .claudeWork, .codex, .antigravity, .devin, .grok, .zai,
+             .commandCode, .tokenHarbor: .weekly
+        }
+    }
+
+    var menuBarBadge: String? {
+        switch self {
+        case .claude: "P"
+        case .claudeWork: "W"
+        default: nil
         }
     }
 }
@@ -620,7 +633,7 @@ struct ProviderSnapshot: Equatable, Sendable {
         guard !normalized.isEmpty else { return 20 }
 
         switch provider {
-        case .claude:
+        case .claude, .claudeWork:
             if normalized.contains("ultra") || normalized.contains("20x") {
                 return 200
             }

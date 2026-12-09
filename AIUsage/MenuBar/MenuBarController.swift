@@ -97,16 +97,21 @@ enum MenuBarStatusImageRenderer {
             let suffix = presentation.sharedSuffix.map {
                 textRun($0, font: microFont)
             }
+            let badge = group.provider.menuBarBadge.map {
+                textRun($0, font: microFont)
+            }
             let valuesWidth =
                 metrics.map(\.width).reduce(0, +) +
                 separatorsWidth +
                 (suffix == nil ? 0 : suffixSpacing) +
                 (suffix?.width ?? 0)
-            let width = iconSize + (
+            let badgeWidth = badge.map { labelValueSpacing + $0.width } ?? 0
+            let width = iconSize + badgeWidth + (
                 metrics.isEmpty ? 0 : iconTextSpacing + ceil(valuesWidth)
             )
             return (
                 provider: group.provider,
+                badge: badge,
                 metrics: metrics,
                 suffix: suffix,
                 width: width
@@ -153,6 +158,18 @@ enum MenuBarStatusImageRenderer {
                     fraction: 1
                 )
                 x += iconSize
+
+                if let badge = entry.badge {
+                    x += labelValueSpacing
+                    (badge.text as NSString).draw(
+                        at: NSPoint(
+                            x: x,
+                            y: destination.midY - badge.size.height / 2 + microLabelRaise
+                        ),
+                        withAttributes: microAttributes
+                    )
+                    x += badge.width
+                }
 
                 if !entry.metrics.isEmpty {
                     x += iconTextSpacing

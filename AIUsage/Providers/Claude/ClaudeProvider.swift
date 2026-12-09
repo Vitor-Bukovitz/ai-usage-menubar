@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 actor ClaudeProvider: UsageProvider {
-    nonisolated let id = ProviderID.claude
+    nonisolated let id: ProviderID
 
     private let authStore: ClaudeAuthStore
     private let client: ClaudeUsageClient
@@ -18,10 +18,12 @@ actor ClaudeProvider: UsageProvider {
     static let resetGrantsInterval: TimeInterval = 60 * 60
 
     init(
+        id: ProviderID = .claude,
         authStore: ClaudeAuthStore = ClaudeAuthStore(),
         client: ClaudeUsageClient = ClaudeUsageClient(),
         dateProvider: DateProviding = SystemDateProvider()
     ) {
+        self.id = id
         self.authStore = authStore
         self.client = client
         self.dateProvider = dateProvider
@@ -179,7 +181,8 @@ actor ClaudeProvider: UsageProvider {
             response: response,
             credentials: state.oauth,
             resets: resetGrants?.resets(at: fetchedAt),
-            now: fetchedAt
+            now: fetchedAt,
+            provider: id
         )
         rateLimitedUntil = nil
         rateLimitStrikes = 0

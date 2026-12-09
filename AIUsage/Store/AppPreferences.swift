@@ -392,7 +392,7 @@ final class AppPreferences {
     }
 
     private static var initialWeeklyMenuBarItems: [MenuBarItemID] {
-        [ProviderID.claude, .codex].map {
+        [ProviderID.claude, .claudeWork, .codex].map {
             MenuBarItemID(
                 provider: $0,
                 metric: $0.defaultMenuBarMetric

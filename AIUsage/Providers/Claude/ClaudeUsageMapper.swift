@@ -60,7 +60,8 @@ enum ClaudeUsageMapper {
         response: HTTPResponse,
         credentials: ClaudeOAuth,
         resets: UsageResets? = nil,
-        now: Date
+        now: Date,
+        provider: ProviderID = .claude
     ) throws -> ProviderSnapshot {
         guard (200..<300).contains(response.statusCode) else {
             throw ProviderFailure(
@@ -77,7 +78,7 @@ enum ClaudeUsageMapper {
         appendFable(body["limits"], to: &windows)
 
         return ProviderSnapshot(
-            provider: .claude,
+            provider: provider,
             planName: planName(credentials),
             windows: windows,
             billingUsage: billingUsage(body["extra_usage"]),

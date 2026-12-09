@@ -67,17 +67,20 @@ struct ClaudeAuthStore: Sendable {
     let files: TextFileAccessing
     let keychain: KeychainAccessing
     let dateProvider: DateProviding
+    let configDirectory: String?
 
     init(
         environment: EnvironmentReading = ProcessEnvironmentReader(),
         files: TextFileAccessing = LocalTextFileAccessor(),
         keychain: KeychainAccessing = SecurityKeychainAccessor(),
-        dateProvider: DateProviding = SystemDateProvider()
+        dateProvider: DateProviding = SystemDateProvider(),
+        configDirectory: String? = nil
     ) {
         self.environment = environment
         self.files = files
         self.keychain = keychain
         self.dateProvider = dateProvider
+        self.configDirectory = configDirectory
     }
 
     func loadCandidates() -> [ClaudeCredentialState] {
@@ -207,6 +210,11 @@ struct ClaudeAuthStore: Sendable {
 
     private func keychainServiceCandidates() -> [String] {
         let base = "Claude Code-credentials"
+        if let fixedDirectory = configDirectory {
+            let expanded = expandHome(fixedDirectory)
+            let normalized = expanded.precomposedStringWithCanonicalMapping
+            return ["\(base)-\(ProviderParsing.shortSHA256(normalized))"]
+        }
         guard let directory = configurationDirectoryOverride() else {
             return [base]
         }
@@ -215,7 +223,7 @@ struct ClaudeAuthStore: Sendable {
     }
 
     private func credentialsPath() -> String {
-        "\(configurationDirectoryOverride() ?? "~/.claude")/.credentials.json"
+        "\(configDirectory ?? configurationDirectoryOverride() ?? "~/.claude")/.credentials.json"
     }
 
     private func configurationDirectoryOverride() -> String? {
