@@ -211,6 +211,11 @@ struct ClaudeAuthStore: Sendable {
     private func keychainServiceCandidates() -> [String] {
         let base = "Claude Code-credentials"
         if let fixedDirectory = configDirectory {
+            // Claude Code keeps its default folder's login under the plain
+            // service name.
+            if fixedDirectory == ClaudeAccountDirectories.defaultDirectory {
+                return [base]
+            }
             let expanded = expandHome(fixedDirectory)
             let normalized = expanded.precomposedStringWithCanonicalMapping
             return ["\(base)-\(ProviderParsing.shortSHA256(normalized))"]

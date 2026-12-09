@@ -65,10 +65,8 @@ final class UsageStore {
             ClaudeProvider(
                 id: .claudeWork,
                 authStore: ClaudeAuthStore(
-                    configDirectory: ClaudeAccountDirectories.authDirectory(
-                        ClaudeAccountDirectories.current.work
-                            ?? ClaudeAccountDirectories.legacyWorkDirectory
-                    )
+                    configDirectory: ClaudeAccountDirectories.current.work
+                        ?? ClaudeAccountDirectories.legacyWorkDirectory
                 )
             ),
             CodexProvider(),

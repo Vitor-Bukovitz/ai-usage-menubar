@@ -33,6 +33,28 @@ final class ClaudeAccountDirectoriesTests: XCTestCase {
         )
     }
 
+    func testPinnedDefaultFolderIgnoresConfigDirOverride() {
+        let oauth = ClaudeOAuth(
+            accessToken: "work",
+            refreshToken: nil,
+            expiresAt: nil,
+            subscriptionType: nil,
+            rateLimitTier: nil,
+            scopes: nil
+        )
+        let keychain = MemoryKeychain(currentUser: [
+            "Claude Code-credentials": encodedJSON(ClaudeCredentialsDocument(claudeAiOauth: oauth))
+        ])
+        let store = ClaudeAuthStore(
+            environment: MockEnvironment(values: ["CLAUDE_CONFIG_DIR": "/tmp/personal"]),
+            files: MemoryFiles([:]),
+            keychain: keychain,
+            configDirectory: "~/.claude"
+        )
+
+        XCTAssertEqual(store.loadCandidates().map(\.oauth.accessToken), ["work"])
+    }
+
     private func makeHome(_ accounts: [String: String]) throws -> String {
         let home = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path

@@ -30,8 +30,9 @@ struct ClaudeAccountDirectories: Equatable, Sendable {
         return Self(personal: personal, work: work ?? legacyWork)
     }
 
-    /// The folder to hand `ClaudeAuthStore`: nil keeps Claude Code's default
-    /// Keychain item and `CLAUDE_CONFIG_DIR` handling.
+    /// The personal folder to hand `ClaudeAuthStore`: nil keeps following
+    /// `CLAUDE_CONFIG_DIR` for people with a single account. The work account
+    /// is always pinned to its folder, so that variable can't redirect it.
     static func authDirectory(_ directory: String) -> String? {
         directory == defaultDirectory ? nil : directory
     }
