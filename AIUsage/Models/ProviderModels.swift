@@ -92,7 +92,7 @@ enum ProviderID: String, CaseIterable, Codable, Identifiable, Sendable {
         case .claude:
             ["~/.claude", "~/.config/claude"]
         case .claudeWork:
-            ["~/.claude-work"]
+            ClaudeAccountDirectories.current.work.map { [$0] } ?? []
         case .codex:
             ["~/.codex", "~/.config/codex"]
         case .cursor:

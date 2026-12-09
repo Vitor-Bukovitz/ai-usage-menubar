@@ -152,7 +152,7 @@ struct MenuBarProviderLabelView: View {
         HStack(spacing: 4) {
             HStack(spacing: 1) {
                 ProviderIcon(provider: group.provider, size: 15)
-                if let badge = group.provider.menuBarBadge {
+                if let badge = group.badge {
                     Text(badge)
                         .font(.system(
                             size: microFontSize,

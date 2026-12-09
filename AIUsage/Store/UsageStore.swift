@@ -31,6 +31,9 @@ struct MenuBarProviderReadings: Equatable, Identifiable, Sendable {
     let provider: ProviderID
     let selectedMetrics: [MenuBarMetricID]
     let readings: [MenuBarReading]
+    // Set only when both Claude accounts are in the menu bar, so one
+    // account never carries a P/W tag it doesn't need.
+    var badge: String? = nil
 
     var id: ProviderID { provider }
     var showsMetricLabels: Bool { readings.count > 1 }
@@ -54,10 +57,19 @@ final class UsageStore {
 
     init(
         providers: [any UsageProvider] = [
-            ClaudeProvider(),
+            ClaudeProvider(authStore: ClaudeAuthStore(
+                configDirectory: ClaudeAccountDirectories.authDirectory(
+                    ClaudeAccountDirectories.current.personal
+                )
+            )),
             ClaudeProvider(
                 id: .claudeWork,
-                authStore: ClaudeAuthStore(configDirectory: "~/.claude-work")
+                authStore: ClaudeAuthStore(
+                    configDirectory: ClaudeAccountDirectories.authDirectory(
+                        ClaudeAccountDirectories.current.work
+                            ?? ClaudeAccountDirectories.legacyWorkDirectory
+                    )
+                )
             ),
             CodexProvider(),
             CursorProvider(),
@@ -283,7 +295,7 @@ final class UsageStore {
                 .map(\.element)
         }
 
-        return orderedConfigurations.compactMap { configuration in
+        let groups: [MenuBarProviderReadings] = orderedConfigurations.compactMap { configuration in
             guard trackedProviderIDs.contains(configuration.provider),
                   let state = states[configuration.provider],
                   state.isToolInstalled != false else {
@@ -319,6 +331,15 @@ final class UsageStore {
                 selectedMetrics: configuration.metrics,
                 readings: readings
             )
+        }
+        let providers = Set(groups.map(\.provider))
+        guard providers.isSuperset(of: [.claude, .claudeWork]) else {
+            return groups
+        }
+        return groups.map { group in
+            var group = group
+            group.badge = group.provider.menuBarBadge
+            return group
         }
     }
 

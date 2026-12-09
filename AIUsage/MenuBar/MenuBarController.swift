@@ -97,7 +97,7 @@ enum MenuBarStatusImageRenderer {
             let suffix = presentation.sharedSuffix.map {
                 textRun($0, font: microFont)
             }
-            let badge = group.provider.menuBarBadge.map {
+            let badge = group.badge.map {
                 textRun($0, font: microFont)
             }
             let valuesWidth =
