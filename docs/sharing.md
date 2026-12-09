@@ -95,7 +95,7 @@ This is schema 1. Dates are ISO 8601 in UTC, without fractions:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `id` | string | `claude`, `codex`, `cursor`, `antigravity`, `copilot`, `devin`, `grok`, `kiro`, `zai`, `commandcode` or `tokenharbor`. More can appear: show one you don't know by its `name`. |
+| `id` | string | `claude`, `claudework`, `codex`, `cursor`, `antigravity`, `copilot`, `devin`, `grok`, `kiro`, `zai`, `commandcode` or `tokenharbor`. More can appear: show one you don't know by its `name`. |
 | `name` | string | The name the panel shows, such as `"Claude Code"`. |
 | `plan` | string or null | As the provider names it, such as `"Max 20x"`. |
 | `status` | string | `ok`; `stale` (a refresh failed, these are the last values); `error` (no reading); `loading` (not read yet). |

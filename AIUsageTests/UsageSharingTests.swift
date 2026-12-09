@@ -119,8 +119,8 @@ final class UsageShareDocumentTests: XCTestCase {
         XCTAssertEqual(
             makeContent(states, now: t0).providers.map(\.id),
             [
-                "claude", "codex", "cursor", "antigravity", "copilot", "devin", "grok", "kiro",
-                "zai", "commandcode", "tokenharbor"
+                "claude", "claudework", "codex", "cursor", "antigravity", "copilot", "devin",
+                "grok", "kiro", "zai", "commandcode", "tokenharbor"
             ]
         )
     }

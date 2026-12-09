@@ -302,6 +302,7 @@ extension UsageShareDocument.Content {
     private static func name(of provider: ProviderID) -> String {
         switch provider {
         case .claude: "claude"
+        case .claudeWork: "claudework"
         case .codex: "codex"
         case .cursor: "cursor"
         case .antigravity: "antigravity"
